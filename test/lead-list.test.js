@@ -77,3 +77,43 @@ for (const size of [10, 401]) {
     assert.equal(queries, 2);
   });
 }
+test('optimized lead list preserves existing access rules', async (t) => {
+  const api = await startTestServer();
+
+  t.after(api.close);
+
+  addUser(api.db, {
+    id: 1, role: 'admin', team: 'sales'
+  });
+
+  addUser(api.db, {
+    id: 2, role: 'member', team: 'sales'
+  });
+
+  const insert = api.db.prepare(`
+    INSERT INTO leads (name, email, message, team, owner_id)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+
+  insert.run('Own Lead', 'a@test.example', 'Test', 'sales', 2);
+  insert.run('Unassigned', 'b@test.example', 'Test', 'sales', null);
+  insert.run('Other Owner', 'c@test.example', 'Test', 'sales', 1);
+  insert.run('Accounts Lead', 'd@test.example', 'Test', 'accounts', null);
+
+  const admin = await api.request('/api/leads', { userId: 1 });
+
+  assert.equal(admin.status, 200);
+  assert.equal(admin.body.length, 4);
+
+  const member = await api.request('/api/leads', { userId: 2 });
+
+  assert.equal(member.status, 200);
+  assert.deepEqual(
+    member.body.map(l => l.id).sort((a, b) => a - b),
+    [1, 2]
+  );
+
+  const unauthorized = await api.request('/api/leads');
+
+  assert.equal(unauthorized.status, 401);
+});
