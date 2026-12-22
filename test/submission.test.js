@@ -196,6 +196,21 @@ test('same submission ID with different payload returns 409', async (t) => {
   });
 
   assert.equal(conflict.status, 409);
+    // Verify original lead remains unchanged.
+  const original = api.db.prepare(
+    'SELECT message FROM leads WHERE id = ?'
+  ).get(first.body.id);
+
+  assert.equal(original.message, 'First enquiry');
+
+  // Verify identical retry returns original lead ID.
+  const retry = await api.request('/api/leads', {
+    method: 'POST',
+    body
+  });
+
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.id, first.body.id);
 
   assert.equal(
     api.db.prepare('SELECT COUNT(*) AS n FROM leads').get().n,
