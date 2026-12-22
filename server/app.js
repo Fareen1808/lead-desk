@@ -9,7 +9,7 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
   const app = express();
   app.use(express.json());
 
-  
+
 
   function currentUser(req) {
     const id = Number(req.get('x-user-id'));
