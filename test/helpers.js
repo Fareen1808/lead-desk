@@ -2,17 +2,39 @@ import { openDb, migrate } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createMailer } from '../server/lib/mailer.js';
 
-// Uses an in-memory database by default, or a supplied database file.
 export async function startTestServer({
   clock,
-  dbPath = ':memory:'
+  dbPath = ':memory:',
+  onQuery
 } = {}) {
   const db = openDb(dbPath);
 
   migrate(db);
 
+  // Optional instrumentation for counting SQL executions.
+  const appDb = onQuery ? {
+    prepare(sql) {
+      const statement = db.prepare(sql);
+
+      return {
+        all(...params) {
+          onQuery(sql);
+          return statement.all(...params);
+        },
+        get(...params) {
+          onQuery(sql);
+          return statement.get(...params);
+        },
+        run(...params) {
+          onQuery(sql);
+          return statement.run(...params);
+        }
+      };
+    }
+  } : db;
+
   const app = createApp({
-    db,
+    db: appDb,
     mailer: createMailer(db, { delayMs: 5 }),
     clock
   });
