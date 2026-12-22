@@ -122,3 +122,46 @@ All 12 tests passed.
 The production latency improvement is estimated from
 the documented network latency, not measured against
 the actual hosted database.
+
+## Incident 4: Unauthorized lead access
+
+### Investigation
+I inspected leadScope() and found that managers
+received the same unrestricted access as admins.
+
+Using the sales manager account, the list returned
+267 sales leads and 134 accounts leads.
+
+I also accessed an accounts lead directly through
+the detail endpoint and received HTTP 200.
+
+### Root cause
+The authorization policy incorrectly granted managers
+access to all leads. The detail and note creation
+endpoints also retrieved leads by ID without applying
+team or ownership restrictions.
+
+### Fix
+Separated manager and admin permissions in leadScope().
+
+Managers are restricted to their own team, while
+existing admin and member permissions are retained.
+
+Added a shared visibleLead() helper to enforce the same
+authorization policy for lead details and note creation.
+
+Inaccessible leads return 404, avoiding disclosure
+of whether restricted records exist.
+
+### Verification
+Added three regression tests covering:
+- Manager team isolation.
+- Direct lead access restrictions.
+- Unauthorized note creation.
+
+All three tests failed before the fix.
+
+After the fix, all 16 tests passed.
+
+The existing demonstration authentication mechanism
+is unchanged.
