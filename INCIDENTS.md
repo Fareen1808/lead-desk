@@ -165,3 +165,37 @@ After the fix, all 16 tests passed.
 
 The existing demonstration authentication mechanism
 is unchanged.
+
+## Incident 5: Missing notes after migration
+
+### Investigation
+I inspected the notes table and found that all 399
+existing notes had body values but null content values.
+
+The API reads content as text, which explains why
+the frontend displays empty notes.
+
+### Root cause
+Migration 003 incorrectly used IS NOT NULL when
+copying body into the newly created content column.
+
+The seed script also populated only the body column.
+
+### Fix
+Added migration 005 to backfill content from body
+only where content is null.
+
+Updated the seed script to populate both columns.
+Migration 003 was left unchanged because it has
+already been applied in production.
+
+### Verification
+Added regression tests for existing databases and
+freshly seeded databases.
+
+The tests verify that missing content is restored,
+newer content is preserved, note relationships remain
+unchanged, and migrations are not repeated.
+
+Both regression tests failed before the fix.
+All 19 tests passed after the fix.
