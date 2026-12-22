@@ -123,6 +123,10 @@ The production latency improvement is estimated from
 the documented network latency, not measured against
 the actual hosted database.
 
+Also added a regression test confirming that the
+optimized query preserves existing administrator and
+member access rules and rejects unauthenticated requests.
+
 ## Incident 4: Unauthorized lead access
 
 ### Investigation
@@ -152,6 +156,8 @@ authorization policy for lead details and note creation.
 
 Inaccessible leads return 404, avoiding disclosure
 of whether restricted records exist.
+Added an explicit member-role check and a default
+deny condition for unrecognized roles.
 
 ### Verification
 Added three regression tests covering:
@@ -234,6 +240,13 @@ Duplicate requests return the existing lead ID.
 
 Clients without submission IDs remain supported.
 
+Requests reusing a submission ID with a different
+payload return HTTP 409 Conflict.
+
+Identical retries return the canonical lead ID.
+Original submission fields are compared using the
+same normalization as insertion.
+
 ### Verification
 Regression tests cover concurrent submissions,
 sequential retries, retries after restart, distinct
@@ -246,8 +259,35 @@ After the fix, all 21 tests passed.
 The local database contains an audit record linking
 historical duplicate lead 403 to canonical lead 402.
 
+Added a regression test for conflicting submission
+payloads. It verifies that the original lead remains
+unchanged, identical retries return its original ID,
+and no additional leads or emails are created.
+
+The final test suite contains 22 passing tests.
+
 ### Limitation
 If an email provider fails after a successful lead
 insertion, a retry does not resend the email.
 Guaranteed delivery would require a reliable
 transactional outbox or another delivery mechanism.
+
+## Final verification
+
+The completed repository was tested using a fresh
+local clone without existing dependencies or database
+files.
+
+Verification results:
+- npm ci: successful, zero vulnerabilities reported
+- npm run seed: 5 users and 400 leads created
+- npm run migrate: no pending migrations
+- TZ=UTC npm test: 22 passed, 0 failed
+- TZ=Asia/Kolkata npm test: 22 passed, 0 failed
+- npm run build: successful
+
+All six reported incidents are resolved.
+
+Testing was performed locally using SQLite and the
+simulated email outbox, not actual production
+infrastructure.
