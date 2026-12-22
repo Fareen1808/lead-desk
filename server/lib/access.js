@@ -18,8 +18,16 @@ export function leadScope(user) {
     };
   }
 
+  if (user.role === 'member') {
+    return {
+      where: 'leads.team = ? AND (leads.owner_id = ? OR leads.owner_id IS NULL)',
+      params: [user.team, user.id]
+    };
+  }
+
+  // Deny access for unrecognized roles.
   return {
-    where: 'leads.team = ? AND (leads.owner_id = ? OR leads.owner_id IS NULL)',
-    params: [user.team, user.id]
+    where: '1 = 0',
+    params: []
   };
 }

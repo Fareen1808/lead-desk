@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestServer, addUser } from './helpers.js';
+import { leadScope } from '../server/lib/access.js';
 
 async function setup(t) {
   const api = await startTestServer();
@@ -103,4 +104,10 @@ test('users cannot add notes to inaccessible leads', async (t) => {
   });
 
   assert.equal(allowed.status, 201);
+});
+test('unknown roles are denied access by default', () => {
+  assert.deepEqual(
+    leadScope({ id: 5, role: 'unknown', team: 'sales' }),
+    { where: '1 = 0', params: [] }
+  );
 });
