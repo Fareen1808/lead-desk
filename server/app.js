@@ -40,25 +40,69 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
 
   // Public enquiry form.
   app.post('/api/leads', async (req, res) => {
-    const { name, email, phone, message, team, submission_id } = req.body ?? {};
-    if (!name?.trim() || !email?.includes('@') || !message?.trim()) {
-      return res.status(400).json({ error: 'Name, a valid email and a message are required' });
-    }
-    const leadTeam = TEAMS.includes(team) ? team : 'sales';
+  const {
+    name,
+    email,
+    phone,
+    message,
+    team,
+    submission_id
+  } = req.body ?? {};
 
-    await mailer.send({
-      to: email,
-      subject: 'Thanks for your enquiry',
-      body: `Hi ${name.trim()}, thanks for getting in touch. Our ${leadTeam} team will reply shortly.`,
+  if (!name?.trim() || !email?.includes('@') || !message?.trim()) {
+    return res.status(400).json({
+      error: 'Name, a valid email and a message are required'
     });
+  }
 
-    const result = db
-      .prepare('INSERT INTO leads (name, email, phone, message, team, submission_id) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(name.trim(), email.trim(), phone ?? null, message.trim(), leadTeam, submission_id ?? null);
+  if (
+    submission_id != null &&
+    (typeof submission_id !== 'string' || !submission_id.trim())
+  ) {
+    return res.status(400).json({
+      error: 'Invalid submission id'
+    });
+  }
 
-    
-    res.status(201).json({ id: Number(result.lastInsertRowid) });
+  const leadTeam = TEAMS.includes(team) ? team : 'sales';
+
+  const result = db.prepare(`
+    INSERT INTO leads (
+      name, email, phone, message, team, submission_id
+    )
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(submission_id) DO NOTHING
+  `).run(
+    name.trim(),
+    email.trim(),
+    phone ?? null,
+    message.trim(),
+    leadTeam,
+    submission_id ?? null
+  );
+
+  // A retry returns the existing lead without another email.
+  if (result.changes === 0) {
+    const existing = db.prepare(`
+      SELECT id FROM leads WHERE submission_id = ?
+    `).get(submission_id);
+
+    return res.status(200).json({
+      id: existing.id
+    });
+  }
+
+  // Only newly created leads trigger the thank-you email.
+  await mailer.send({
+    to: email,
+    subject: 'Thanks for your enquiry',
+    body: `Hi ${name.trim()}, thanks for getting in touch. Our ${leadTeam} team will reply shortly.`,
   });
+
+  res.status(201).json({
+    id: Number(result.lastInsertRowid)
+  });
+});
 
   app.get('/api/stats', (req, res) => {
   const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;

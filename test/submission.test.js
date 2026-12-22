@@ -69,7 +69,24 @@ test('duplicate submissions create one lead and one email', async (t) => {
     a.db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n,
     1
   );
+await b.close();
+b = undefined;
+b = await startTestServer({ dbPath });
 
+const afterRestart = await submit(b);
+
+assert.equal(afterRestart.status, 200);
+assert.equal(afterRestart.body.id, responses[0].body.id);
+
+assert.equal(
+  a.db.prepare('SELECT COUNT(*) AS n FROM leads').get().n,
+  1
+);
+
+assert.equal(
+  a.db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n,
+  1
+);
   // Different submission IDs remain independent.
   const another = await submit(a, {
     ...body,
@@ -129,6 +146,14 @@ test('migration handles historical duplicate submission IDs', (t) => {
   assert.equal(rows.length, 2);
   assert.equal(rows[0].submission_id, 'old-key');
   assert.equal(rows[1].submission_id, null);
+  const audit = db.prepare(`
+  SELECT lead_id, submission_id, canonical_lead_id
+  FROM lead_submission_id_conflicts
+`).get();
+
+assert.equal(audit.lead_id, 2);
+assert.equal(audit.submission_id, 'old-key');
+assert.equal(audit.canonical_lead_id, 1);
 
   assert.throws(() => {
     insert.run('Retry', 'test@example.com', 'Test', 'old-key');
