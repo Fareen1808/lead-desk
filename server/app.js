@@ -83,14 +83,29 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
 
   // A retry returns the existing lead without another email.
   if (result.changes === 0) {
-    const existing = db.prepare(`
-      SELECT id FROM leads WHERE submission_id = ?
-    `).get(submission_id);
+  const existing = db.prepare(`
+    SELECT id, name, email, phone, message, team
+    FROM leads
+    WHERE submission_id = ?
+  `).get(submission_id);
 
-    return res.status(200).json({
-      id: existing.id
+  const samePayload =
+    existing.name === name.trim() &&
+    existing.email === email.trim() &&
+    existing.phone === (phone == null ? null : String(phone)) &&
+    existing.message === message.trim() &&
+    existing.team === leadTeam;
+
+  if (!samePayload) {
+    return res.status(409).json({
+      error: 'Submission ID already used with different data'
     });
   }
+
+  return res.status(200).json({
+    id: existing.id
+  });
+}
 
   // Only newly created leads trigger the thank-you email.
   await mailer.send({

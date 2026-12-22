@@ -168,3 +168,42 @@ assert.equal(audit.canonical_lead_id, 1);
     4
   );
 });
+test('same submission ID with different payload returns 409', async (t) => {
+  const api = await startTestServer();
+
+  t.after(api.close);
+
+  const body = {
+    name: 'Original Lead',
+    email: 'test@example.com',
+    message: 'First enquiry',
+    submission_id: 'conflicting-id'
+  };
+
+  const first = await api.request('/api/leads', {
+    method: 'POST',
+    body
+  });
+
+  assert.equal(first.status, 201);
+
+  const conflict = await api.request('/api/leads', {
+    method: 'POST',
+    body: {
+      ...body,
+      message: 'Different enquiry'
+    }
+  });
+
+  assert.equal(conflict.status, 409);
+
+  assert.equal(
+    api.db.prepare('SELECT COUNT(*) AS n FROM leads').get().n,
+    1
+  );
+
+  assert.equal(
+    api.db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n,
+    1
+  );
+});
