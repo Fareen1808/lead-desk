@@ -67,3 +67,58 @@ and Asia/Kolkata environments.
 
 The tests simulate independent application instances
 locally rather than running on actual AWS Lambda.
+
+## Incident 3: Slow leads list
+
+### Investigation
+I measured the local leads API response time across
+five requests, with an average of approximately 17.4 ms.
+
+While inspecting GET /api/leads, I found additional
+database queries inside leads.map() for retrieving
+owner information and counting notes.
+
+Temporary logging confirmed 670 SQL executions for
+401 leads, including authentication.
+
+### Root cause
+The endpoint used an N+1 query pattern.
+
+Production uses a hosted SQLite database with roughly
+10 ms of network latency per query. This results in
+approximately 6.7 seconds of estimated database
+round-trip overhead for 670 sequential queries.
+
+### Fix
+Replaced the individual owner lookups with a LEFT JOIN
+and note-count queries with a correlated subquery.
+
+Added indexes on notes(lead_id) and leads(created_at)
+through a new migration.
+
+EXPLAIN QUERY PLAN confirmed that the notes lookup
+now uses a covering index and the temporary sorting
+B-tree is no longer required for the tested admin query.
+
+The existing response structure, ordering and access
+scope conditions are retained.
+
+### Verification
+Added regression tests using 10 and 401 leads.
+
+Before the fix:
+- 10 leads: 18 queries.
+- 401 leads: 670 queries.
+
+After the fix:
+- Both datasets require only 2 queries, including
+  authentication.
+
+Tests also verify owner names, null owners, note
+counts, ordering and absence of duplicate lead rows.
+
+All 12 tests passed.
+
+The production latency improvement is estimated from
+the documented network latency, not measured against
+the actual hosted database.
