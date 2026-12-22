@@ -199,3 +199,55 @@ unchanged, and migrations are not repeated.
 
 Both regression tests failed before the fix.
 All 19 tests passed after the fix.
+
+## Incident 6: Duplicate leads and thank-you emails
+
+### Investigation
+I sent two concurrent requests with the same
+submission_id. Both requests created separate leads
+(IDs 402 and 403) and two thank-you emails.
+
+The frontend already generated submission IDs, but
+the backend did not enforce their uniqueness.
+
+### Root cause
+The backend sent the thank-you email before inserting
+the lead, and submission_id had no unique constraint.
+
+Concurrent requests were therefore processed as
+independent submissions.
+
+### Fix
+Added migration 006 to enforce a unique index on
+submission_id.
+
+Historical duplicate records are preserved. The
+earliest lead remains canonical, while duplicate
+submission IDs are recorded in an audit table before
+being cleared.
+
+Updated the submission handler to perform an atomic
+INSERT with ON CONFLICT DO NOTHING.
+
+Only successful new inserts trigger a thank-you email.
+Duplicate requests return the existing lead ID.
+
+Clients without submission IDs remain supported.
+
+### Verification
+Regression tests cover concurrent submissions,
+sequential retries, retries after restart, distinct
+submission IDs and historical duplicate migration.
+
+Both regression tests failed before the fix.
+
+After the fix, all 21 tests passed.
+
+The local database contains an audit record linking
+historical duplicate lead 403 to canonical lead 402.
+
+### Limitation
+If an email provider fails after a successful lead
+insertion, a retry does not resend the email.
+Guaranteed delivery would require a reliable
+transactional outbox or another delivery mechanism.
